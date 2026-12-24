@@ -82,6 +82,18 @@ data class DetailsDto(
     val actors: List<ActorDto> = emptyList(),
     /** Trailer page URLs (usually YouTube). */
     val trailers: List<String> = emptyList(),
+    val imdbId: String? = null,
+    val tmdbId: Int? = null,
+    val malId: Int? = null,
+)
+
+@Serializable
+data class SkipStampDto(
+    val type: String,
+    val startMs: Long,
+    val endMs: Long,
+    val label: String? = null,
+    val source: String,
 )
 
 @Serializable

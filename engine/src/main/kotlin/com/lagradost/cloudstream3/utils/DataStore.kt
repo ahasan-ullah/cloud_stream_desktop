@@ -15,11 +15,14 @@ object DataStore {
             ?: DesktopContext.preferences("default")
 
     fun <T> setKey(path: String, value: T) {
-        DesktopContext.preferences("default").edit().putString(path, value?.toString()).apply()
+        setKey("default", path, value)
     }
 
     fun <T> setKey(tag: String, key: String, value: T) {
-        DesktopContext.preferences(tag).edit().putString(key, value?.toString()).apply()
+        val prefs = DesktopContext.preferences(tag)
+        val serialized = value?.toString()
+        if (prefs.getString(key, null) == serialized && prefs.contains(key)) return
+        prefs.edit().putString(key, serialized).apply()
     }
 
     @Suppress("UNCHECKED_CAST")

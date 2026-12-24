@@ -52,7 +52,7 @@ private fun providers(): List<MainAPI> = APIHolder.allProviders.toList()
 private fun provider(name: String): MainAPI =
     providers().firstOrNull { it.name == name } ?: throw ApiError.notFound("Provider '$name' is not installed")
 
-fun Application.engineModule(plugins: PluginHost, repos: RepoStore, token: String) {
+fun Application.engineModule(plugins: PluginHost, repos: RepoStore, skip: SkipService, token: String) {
     install(ContentNegotiation) {
         json(Json { explicitNulls = false; encodeDefaults = true; ignoreUnknownKeys = true })
     }
@@ -159,9 +159,18 @@ fun Application.engineModule(plugins: PluginHost, repos: RepoStore, token: Strin
                 val links = Collections.synchronizedList(mutableListOf<LinkDto>())
                 val subtitles = Collections.synchronizedList(mutableListOf<SubtitleDto>())
                 withContext(Dispatchers.IO) {
-                    // Keep whatever was found if a slow extractor hits the timeout.
-                    withTimeoutOrNull(LINKS_TIMEOUT_MS) {
-                        api.loadLinks(data, false, { subtitles += it.toDto() }, { links += it.toDto() })
+                    // Keep whatever was found if a slow extractor hits the timeout or an extension callback throws (#3387).
+                    runCatching {
+                        withTimeoutOrNull(LINKS_TIMEOUT_MS) {
+                            api.loadLinks(
+                                data,
+                                false,
+                                { sub -> runCatching { subtitles += sub.toDto() } },
+                                { link -> runCatching { links += link.toDto() } },
+                            )
+                        }
+                    }.onFailure { t ->
+                        log.warn("{} loadLinks threw (returning {} links collected so far): {}", api.name, links.size, t.toString())
                     }
                 }
                 call.respond(
@@ -170,6 +179,20 @@ fun Application.engineModule(plugins: PluginHost, repos: RepoStore, token: Strin
                         subtitles = subtitles.toList().distinctBy { it.url },
                     )
                 )
+            }
+
+            get("/skip") {
+                val type = call.request.queryParameters["type"]
+                val tmdbId = call.request.queryParameters["tmdbId"]?.toIntOrNull()
+                val imdbId = call.request.queryParameters["imdbId"]
+                val malId = call.request.queryParameters["malId"]?.toIntOrNull()
+                val season = call.request.queryParameters["season"]?.toIntOrNull()
+                val episode = call.request.queryParameters["episode"]?.toIntOrNull()
+                val durationMs = call.request.queryParameters["durationMs"]?.toLongOrNull() ?: 0L
+                val stamps = withContext(Dispatchers.IO) {
+                    skip.stamps(type, tmdbId, imdbId, malId, season, episode, durationMs)
+                }
+                call.respond(stamps)
             }
 
             route("/plugins") {

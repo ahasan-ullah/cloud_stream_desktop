@@ -21,14 +21,14 @@ class Http {
         .connectTimeout(Duration.ofSeconds(15))
         .build()
 
-    private fun request(url: String) = HttpRequest.newBuilder(URI(url))
+    private fun request(url: String, timeoutSeconds: Long = 60) = HttpRequest.newBuilder(URI(url))
         .header("User-Agent", USER_AGENT)
-        .timeout(Duration.ofSeconds(60))
+        .timeout(Duration.ofSeconds(timeoutSeconds))
         .GET()
         .build()
 
-    fun getText(url: String): String {
-        val res = client.send(request(url), HttpResponse.BodyHandlers.ofString())
+    fun getText(url: String, timeoutSeconds: Long = 60): String {
+        val res = client.send(request(url, timeoutSeconds), HttpResponse.BodyHandlers.ofString())
         if (res.statusCode() !in 200..299) throw ApiError.badGateway("GET $url returned ${res.statusCode()}")
         return res.body()
     }

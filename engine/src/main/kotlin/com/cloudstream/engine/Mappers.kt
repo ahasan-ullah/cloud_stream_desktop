@@ -5,6 +5,9 @@ import com.lagradost.cloudstream3.AnimeSearchResponse
 import com.lagradost.cloudstream3.Episode
 import com.lagradost.cloudstream3.LiveStreamLoadResponse
 import com.lagradost.cloudstream3.LoadResponse
+import com.lagradost.cloudstream3.LoadResponse.Companion.getImdbId
+import com.lagradost.cloudstream3.LoadResponse.Companion.getMalId
+import com.lagradost.cloudstream3.LoadResponse.Companion.getTMDbId
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.MovieLoadResponse
 import com.lagradost.cloudstream3.SearchResponse
@@ -76,6 +79,9 @@ fun LoadResponse.toDto(): DetailsDto {
             ActorDto(a.actor.name, a.actor.image, a.roleString ?: a.role?.name?.lowercase()?.replaceFirstChar { it.uppercase() })
         }.distinctBy { it.name },
         trailers = trailers.orEmpty().map { it.extractorUrl }.distinct(),
+        imdbId = runCatching { getImdbId() }.getOrNull()?.takeIf { it.isNotBlank() },
+        tmdbId = runCatching { getTMDbId()?.toIntOrNull() }.getOrNull(),
+        malId = runCatching { getMalId()?.toIntOrNull() }.getOrNull(),
     )
 }
 

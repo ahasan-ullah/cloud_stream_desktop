@@ -39,6 +39,7 @@ fun main() {
     val http = Http()
     val plugins = PluginHost(File(dataDir, "plugins"), File(dataDir, "cache/plugins"), http)
     val repos = RepoStore(File(dataDir, "repos.json"), http)
+    val skip = SkipService(http)
     RepositoryManager.repoStore = repos
 
     // Wrap Jackson's AnnotationIntrospector so Kotlin reflection errors on local/synthetic classes
@@ -101,7 +102,7 @@ fun main() {
     }
 
     val server = embeddedServer(CIO, host = "127.0.0.1", port = port) {
-        engineModule(plugins, repos, token)
+        engineModule(plugins, repos, skip, token)
     }.start(wait = false)
 
     val boundPort = runBlocking { server.engine.resolvedConnectors().first().port }
