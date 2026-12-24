@@ -8,7 +8,7 @@
   import { ext, outdated, refreshRepos, updatePlugins } from "../lib/extensions.svelte";
   import { clearHistory, clearWatched, library } from "../lib/library.svelte";
   import { router, type SettingsPageName } from "../lib/router.svelte";
-  import { ACCENTS, engineState, settings, showToast } from "../lib/state.svelte";
+  import { ACCENTS, engineState, settings, showToast, visibleProviders } from "../lib/state.svelte";
   import { flagFor, typeLabel } from "../lib/tvtypes";
 
   let { page }: { page: SettingsPageName } = $props();
@@ -204,6 +204,14 @@
           >
         {/each}
       </div>
+      <h3 class="category">Visibility</h3>
+      <label class="pref">
+        <span class="pref-text">
+          <span>Show 18+ / NSFW content</span>
+          <span class="summary">Show or hide 18+ repositories, plugins, providers, and search results</span>
+        </span>
+        <input type="checkbox" class="switch" bind:checked={settings.showNsfw} />
+      </label>
     {:else if page === "settings-backup"}
       <label class="pref">
         <span class="pref-text">
@@ -330,8 +338,15 @@
         </span>
         <button class="btn btn-black" onclick={restart} disabled={restarting || status.state === "starting"}>Restart</button>
       </div>
+      <label class="pref">
+        <span class="pref-text">
+          <span>Show 18+ / NSFW content</span>
+          <span class="summary">Show or hide 18+ providers, extensions, and search results</span>
+        </span>
+        <input type="checkbox" class="switch" bind:checked={settings.showNsfw} />
+      </label>
       <h3 class="category">Installed providers</h3>
-      {#each engineState.providers as p (p.name)}
+      {#each visibleProviders() as p (p.name)}
         <div class="pref">
           <span class="flag">{flagFor(p.lang)}</span>
           <span class="pref-text">

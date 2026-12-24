@@ -1,5 +1,6 @@
 <script lang="ts">
   // Android res/layout/main_settings.xml
+  import pkg from "../../package.json";
   import Icon, { type IconName } from "../components/Icon.svelte";
   import Logo from "../components/Logo.svelte";
   import { router, type Route } from "../lib/router.svelte";
@@ -39,7 +40,7 @@
   </nav>
 
   <p class="version gray">
-    v0.1.8 • engine {status.state}{status.state === "ready" ? ` • ${engineState.providers.length} providers` : ""}
+    v{pkg.version} • engine {status.state}{status.state === "ready" ? ` • ${engineState.providers.length} providers` : ""}
   </p>
 </div>
 
