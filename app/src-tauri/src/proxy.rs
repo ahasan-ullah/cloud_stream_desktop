@@ -44,8 +44,10 @@ struct ProxyState {
 pub enum Kind {
     /// HLS playlist: rewrite URIs.
     M3u8,
-    /// Subtitle file: convert SRT to WebVTT if needed.
+    /// Subtitle file: convert SRT / ASS / SSA to WebVTT if needed.
     Sub,
+    /// Raw subtitle file (for styled ASS/SSA overlay rendering in the player).
+    SubRaw,
 }
 
 impl Kind {
@@ -53,6 +55,7 @@ impl Kind {
         match self {
             Kind::M3u8 => "m3u8",
             Kind::Sub => "sub",
+            Kind::SubRaw => "subraw",
         }
     }
 }
@@ -74,6 +77,7 @@ impl Proxy {
         let http = reqwest::Client::builder()
             .user_agent(DEFAULT_UA)
             .connect_timeout(std::time::Duration::from_secs(15))
+            .read_timeout(std::time::Duration::from_secs(20))
             .build()
             .map_err(std::io::Error::other)?;
         let router = Router::new()
@@ -129,6 +133,13 @@ impl Proxy {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) const DEFAULT_UA: &str =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
+#[cfg(target_os = "linux")]
+pub(crate) const DEFAULT_UA: &str =
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub(crate) const DEFAULT_UA: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
 
@@ -158,9 +169,10 @@ async fn handle(
     if let Some(range) = req_headers.get(header::RANGE) {
         req = req.header(header::RANGE, range.clone());
     }
-    let upstream = match req.send().await {
-        Ok(r) => r,
-        Err(e) => return cors((StatusCode::BAD_GATEWAY, e.to_string()).into_response()),
+    let upstream = match tokio::time::timeout(std::time::Duration::from_secs(20), req.send()).await {
+        Ok(Ok(r)) => r,
+        Ok(Err(e)) => return cors((StatusCode::BAD_GATEWAY, e.to_string()).into_response()),
+        Err(_) => return cors((StatusCode::GATEWAY_TIMEOUT, "Upstream host timed out").into_response()),
     };
 
     let status = upstream.status();
@@ -195,6 +207,7 @@ async fn handle(
     let (body, mime) = match kind {
         Kind::M3u8 => (rewrite_playlist(&text, &base, &st.proxy, &id), "application/vnd.apple.mpegurl"),
         Kind::Sub => (to_webvtt(&text), "text/vtt; charset=utf-8"),
+        Kind::SubRaw => (text, "text/plain; charset=utf-8"),
     };
     let mut res = (StatusCode::OK, body).into_response();
     res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
@@ -269,11 +282,15 @@ fn rewrite_uri_attr(line: &str, map: impl Fn(&str) -> String) -> String {
     format!("{}{}{}", &line[..start], map(&line[start..start + len]), &line[start + len..])
 }
 
-/// Browsers only render WebVTT tracks; most providers serve SRT.
+/// Browsers only render WebVTT tracks; providers serve SRT, ASS, or SSA.
 pub(crate) fn to_webvtt(text: &str) -> String {
     let text = text.trim_start_matches('\u{feff}');
-    if text.trim_start().starts_with("WEBVTT") {
+    let trimmed = text.trim_start();
+    if trimmed.starts_with("WEBVTT") {
         return text.to_string();
+    }
+    if trimmed.contains("[Script Info]") || trimmed.contains("[Events]") || text.lines().any(|l| l.starts_with("Dialogue:")) {
+        return ass_to_webvtt(text);
     }
     let mut out = String::from("WEBVTT\n\n");
     for line in text.lines() {
@@ -283,6 +300,102 @@ pub(crate) fn to_webvtt(text: &str) -> String {
             out.push_str(line);
         }
         out.push('\n');
+    }
+    out
+}
+
+fn ass_to_webvtt(text: &str) -> String {
+    let mut out = String::from("WEBVTT\n\n");
+    let mut format_fields: Vec<String> = Vec::new();
+    let mut in_events = false;
+
+    for raw_line in text.lines() {
+        let line = raw_line.trim();
+        if line.starts_with('[') && line.ends_with(']') {
+            in_events = line.eq_ignore_ascii_case("[Events]");
+            continue;
+        }
+        if !in_events {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("Format:") {
+            format_fields = rest.split(',').map(|s| s.trim().to_ascii_lowercase()).collect();
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("Dialogue:") {
+            let fields_count = if format_fields.is_empty() { 10 } else { format_fields.len() };
+            let start_idx = format_fields.iter().position(|f| f == "start").unwrap_or(1);
+            let end_idx = format_fields.iter().position(|f| f == "end").unwrap_or(2);
+            let text_idx = format_fields.iter().position(|f| f == "text").unwrap_or(fields_count.saturating_sub(1));
+
+            let parts: Vec<&str> = rest.splitn(text_idx + 1, ',').collect();
+            if parts.len() <= text_idx || parts.len() <= start_idx || parts.len() <= end_idx {
+                continue;
+            }
+            let Some(start) = ass_time_to_vtt(parts[start_idx].trim()) else { continue };
+            let Some(end) = ass_time_to_vtt(parts[end_idx].trim()) else { continue };
+            let cleaned = strip_ass_tags(parts[text_idx]);
+            if cleaned.trim().is_empty() {
+                continue;
+            }
+            out.push_str(&start);
+            out.push_str(" --> ");
+            out.push_str(&end);
+            out.push('\n');
+            out.push_str(&cleaned);
+            out.push_str("\n\n");
+        }
+    }
+    out
+}
+
+fn ass_time_to_vtt(ts: &str) -> Option<String> {
+    let mut parts = ts.split(':');
+    let h: u32 = parts.next()?.trim().parse().ok()?;
+    let m: u32 = parts.next()?.trim().parse().ok()?;
+    let sec_part = parts.next()?.trim();
+    let (s_str, cs_str) = sec_part.split_once('.').unwrap_or((sec_part, "0"));
+    let s: u32 = s_str.parse().ok()?;
+    let ms: u32 = match cs_str.len() {
+        0 => 0,
+        1 => cs_str.parse::<u32>().ok()? * 100,
+        2 => cs_str.parse::<u32>().ok()? * 10,
+        _ => cs_str.get(..3)?.parse::<u32>().ok()?,
+    };
+    Some(format!("{h:02}:{m:02}:{s:02}.{ms:03}"))
+}
+
+fn strip_ass_tags(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut in_brace = false;
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '{' {
+            in_brace = true;
+            continue;
+        }
+        if c == '}' {
+            in_brace = false;
+            continue;
+        }
+        if in_brace {
+            continue;
+        }
+        if c == '\\' {
+            match chars.peek() {
+                Some('N') | Some('n') => {
+                    chars.next();
+                    out.push('\n');
+                }
+                Some('h') => {
+                    chars.next();
+                    out.push(' ');
+                }
+                _ => out.push(c),
+            }
+        } else {
+            out.push(c);
+        }
     }
     out
 }
@@ -313,5 +426,15 @@ mod tests {
         assert!(vtt.starts_with("WEBVTT"));
         assert!(vtt.contains("00:00:01.000 --> 00:00:02.500"));
         assert!(vtt.contains("Hello, world"));
+    }
+
+    #[test]
+    fn converts_ass() {
+        let ass = "[Script Info]\nPlayResX: 1920\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.50,0:00:04.00,Default,,0,0,0,,{\\an8}Hello\\NWorld\n";
+        let vtt = to_webvtt(ass);
+        assert!(vtt.starts_with("WEBVTT"));
+        assert!(vtt.contains("00:00:01.500 --> 00:00:04.000"));
+        assert!(vtt.contains("Hello\nWorld"));
+        assert!(!vtt.contains("{\\an8}"));
     }
 }

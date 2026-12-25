@@ -243,3 +243,25 @@ pub fn open_in_mpv(
 ) -> Result<(), String> {
     mpv::open(mpv_path.as_deref(), &url, &title, &headers, &subtitles)
 }
+
+#[tauri::command]
+pub fn open_in_external_player(
+    proxy: State<'_, Proxy>,
+    player: mpv::ExternalPlayer,
+    custom_path: Option<String>,
+    url: String,
+    title: String,
+    headers: HashMap<String, String>,
+    subtitles: Vec<String>,
+    hls: Option<bool>,
+) -> Result<(), String> {
+    // mpv accepts arbitrary HTTP headers natively; VLC and Kodi only reliably get custom headers
+    // across Windows/macOS/Linux when routed through the local header-injecting proxy.
+    let target_url = if player != mpv::ExternalPlayer::Mpv && !headers.is_empty() && !url.starts_with("http://127.0.0.1:") {
+        let kind = if hls.unwrap_or(false) { Some(Kind::M3u8) } else { None };
+        proxy.register(&url, headers.clone(), kind)
+    } else {
+        url
+    };
+    mpv::open_with(player, custom_path.as_deref(), &target_url, &title, &headers, &subtitles)
+}

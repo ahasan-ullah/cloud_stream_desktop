@@ -54,6 +54,7 @@ fn main() {
             commands::engine_request,
             commands::proxy_url,
             commands::open_in_mpv,
+            commands::open_in_external_player,
             commands::open_url,
             commands::downloads_list,
             commands::download_start,
