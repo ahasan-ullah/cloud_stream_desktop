@@ -32,8 +32,12 @@
   const installed = $derived(new Map(ext.installed.map((p) => [p.id, p])));
   const chipsList = $derived(settings.showNsfw ? TV_TYPE_CHIPS : TV_TYPE_CHIPS.filter((c) => c.label !== "NSFW"));
   const types = $derived(typesFor(chips));
+  const rawRepoPlugins = $derived(repo ? (ext.available[repo.url] ?? []) : []);
+  const hiddenNsfwCount = $derived(
+    settings.showNsfw ? 0 : rawRepoPlugins.filter((p) => p.tvTypes?.includes("NSFW")).length,
+  );
   const plugins = $derived(
-    (repo ? (ext.available[repo.url] ?? []) : []).filter((p) => {
+    rawRepoPlugins.filter((p) => {
       if (!settings.showNsfw && p.tvTypes?.includes("NSFW")) return false;
       const q = query.trim().toLowerCase();
       const matchesQuery = !q || p.name.toLowerCase().includes(q) || p.description?.toLowerCase().includes(q);
@@ -89,7 +93,16 @@
     {:else}
       <h1>{repo?.name ?? "Installed plugins"}</h1>
       <div class="grow"></div>
-      {#if !repo}
+      {#if repo}
+        <button
+          class="nsfw-toggle"
+          class:on={settings.showNsfw}
+          title={settings.showNsfw ? "Hide 18+ / NSFW plugins" : "Show 18+ / NSFW plugins"}
+          onclick={() => (settings.showNsfw = !settings.showNsfw)}
+        >
+          18+ {settings.showNsfw ? "Shown" : "Hidden"}
+        </button>
+      {:else}
         <button class="icon-btn" title="Open Plugins Folder" onclick={() => engine.openPluginsFolder()}>
           <Icon name="folder" size={22} />
         </button>
@@ -112,6 +125,12 @@
         <div class="center-fill">
           <div class="spinner large"></div>
           <p class="loading-label">Loading plugins from {repo.name}…</p>
+        </div>
+      {/if}
+      {#if hiddenNsfwCount > 0 && plugins.length > 0}
+        <div class="nsfw-banner">
+          <span>{hiddenNsfwCount} 18+ / NSFW plugin{hiddenNsfwCount === 1 ? "" : "s"} hidden.</span>
+          <button class="btn btn-black" onclick={() => (settings.showNsfw = true)}>Show 18+ content</button>
         </div>
       {/if}
       {#each plugins as p (p.internalName)}
@@ -162,7 +181,16 @@
           {/if}
         </div>
       {:else}
-        {#if !ext.loadingRepo[repo.url]}<p class="center-fill">No Data</p>{/if}
+        {#if !ext.loadingRepo[repo.url]}
+          {#if hiddenNsfwCount > 0}
+            <div class="center-fill">
+              <p>{hiddenNsfwCount} 18+ / NSFW plugin{hiddenNsfwCount === 1 ? "" : "s"} hidden by your NSFW content filter.</p>
+              <button class="btn btn-white" onclick={() => (settings.showNsfw = true)}>Enable 18+ / NSFW content</button>
+            </div>
+          {:else}
+            <p class="center-fill">No Data</p>
+          {/if}
+        {/if}
       {/each}
     {:else}
       {#each local as p (p.id)}
@@ -207,6 +235,24 @@
     flex: 1;
   }
 
+  .nsfw-toggle {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 15px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: var(--bg);
+    color: var(--text-gray);
+    font-size: 12px;
+    font-weight: 700;
+    margin-right: 4px;
+  }
+
+  .nsfw-toggle.on {
+    background: rgba(234, 89, 110, 0.2);
+    border-color: var(--fail);
+    color: var(--fail);
+  }
+
   .search {
     flex: 1;
     height: 40px;
@@ -240,6 +286,24 @@
 
   .item:hover {
     background: var(--ripple);
+  }
+
+  .nsfw-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 8px 16px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--bg-gray);
+    color: var(--text-gray);
+    font-size: 13px;
+  }
+
+  .nsfw-banner .btn {
+    height: 32px;
+    font-size: 12px;
   }
 
   .entry-icon {

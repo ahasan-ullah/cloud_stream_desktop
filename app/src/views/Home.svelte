@@ -53,6 +53,9 @@
   const HERO_LIMIT = 8;
 
   const homeProviders = $derived(visibleProviders().filter((p) => p.hasMainPage));
+  const hasHiddenNsfwHome = $derived(
+    !settings.showNsfw && !homeProviders.length && engineState.providers.some((p) => p.hasMainPage),
+  );
   const provider = $derived(
     homeProviders.some((p) => p.name === settings.homeProvider) ? settings.homeProvider : (homeProviders[0]?.name ?? ""),
   );
@@ -189,8 +192,13 @@
   {#if engineState.status.state === "ready" && !homeProviders.length}
     <div class="center-fill blank">
       <Icon name="extension" size={40} />
-      <p>CloudStream has no sites installed by default. You need to install the sites from repositories.</p>
-      <button class="btn btn-white" onclick={() => router.push({ name: "extensions" })}>Open Extensions</button>
+      {#if hasHiddenNsfwHome}
+        <p>Your installed providers are 18+ / NSFW and currently hidden by the NSFW filter.</p>
+        <button class="btn btn-white" onclick={() => (settings.showNsfw = true)}>Enable 18+ / NSFW content</button>
+      {:else}
+        <p>CloudStream has no sites installed by default. You need to install the sites from repositories.</p>
+        <button class="btn btn-white" onclick={() => router.push({ name: "extensions" })}>Open Extensions</button>
+      {/if}
     </div>
   {:else}
     <!-- hero -->

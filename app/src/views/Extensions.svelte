@@ -6,7 +6,7 @@
   import { engine, errorMessage, openUrl, type Repo } from "../lib/api";
   import { ext, loadRepoPlugins, refreshRepos, uninstallPlugin } from "../lib/extensions.svelte";
   import { router } from "../lib/router.svelte";
-  import { engineState, showToast } from "../lib/state.svelte";
+  import { engineState, settings, showToast } from "../lib/state.svelte";
 
   const COMMUNITY_REPOS = "https://recloudstream.github.io/csdocs/repositories/";
 
@@ -40,6 +40,14 @@
   $effect(() => {
     if (ready) untrack(() => refreshRepos().catch((e) => showToast(errorMessage(e))));
   });
+
+  function isNsfwOnlyRepo(repo: Repo): boolean {
+    const list = ext.available[repo.url];
+    return !!list && list.length > 0 && list.every((p) => p.tvTypes?.includes("NSFW"));
+  }
+
+  const visibleRepos = $derived(settings.showNsfw ? ext.repos : ext.repos.filter((r) => !isNsfwOnlyRepo(r)));
+  const hiddenNsfwRepos = $derived(ext.repos.length - visibleRepos.length);
 
   const installedIds = $derived(new Set(ext.installed.map((p) => p.id)));
   const counts = $derived.by(() => {
@@ -82,6 +90,14 @@
     <button class="icon-btn" title="Go Back" onclick={() => router.back()}><Icon name="back" size={26} /></button>
     <h1>Extensions</h1>
     <div class="grow"></div>
+    <button
+      class="nsfw-toggle"
+      class:on={settings.showNsfw}
+      title={settings.showNsfw ? "Hide 18+ / NSFW content" : "Show 18+ / NSFW content"}
+      onclick={() => (settings.showNsfw = !settings.showNsfw)}
+    >
+      18+ {settings.showNsfw ? "Shown" : "Hidden"}
+    </button>
     <button class="icon-btn" title="Open Plugins Folder" onclick={() => engine.openPluginsFolder()}>
       <Icon name="folder" size={22} />
     </button>
@@ -110,7 +126,7 @@
           <button class="btn btn-white" onclick={() => openUrl(COMMUNITY_REPOS)}>View community repositories</button>
         </div>
       {:else}
-        {#each ext.repos as repo (repo.url)}
+        {#each visibleRepos as repo (repo.url)}
           <div class="repo-item">
             <button class="repo-main" onclick={() => router.push({ name: "plugins", repo })}>
               <span class="entry-icon"><Icon name="extension" size={22} /></span>
@@ -127,6 +143,12 @@
             <button class="icon-btn" title="Delete" onclick={() => (confirmRemove = repo)}><Icon name="delete" size={22} /></button>
           </div>
         {/each}
+        {#if hiddenNsfwRepos > 0}
+          <div class="nsfw-hidden-row">
+            <span>{hiddenNsfwRepos} 18+ / NSFW repositor{hiddenNsfwRepos === 1 ? "y" : "ies"} hidden.</span>
+            <button class="btn btn-black" onclick={() => (settings.showNsfw = true)}>Show 18+</button>
+          </div>
+        {/if}
       {/if}
       <div style="height: 80px"></div>
     </div>
@@ -234,6 +256,42 @@
 
   .grow {
     flex: 1;
+  }
+
+  .nsfw-toggle {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 15px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: var(--bg);
+    color: var(--text-gray);
+    font-size: 12px;
+    font-weight: 700;
+    margin-right: 4px;
+  }
+
+  .nsfw-toggle.on {
+    background: rgba(234, 89, 110, 0.2);
+    border-color: var(--fail);
+    color: var(--fail);
+  }
+
+  .nsfw-hidden-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 12px 16px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--bg-gray);
+    color: var(--text-gray);
+    font-size: 13px;
+  }
+
+  .nsfw-hidden-row .btn {
+    height: 32px;
+    font-size: 12px;
   }
 
   .tabs {
