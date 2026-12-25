@@ -37,7 +37,15 @@ fi
 
 "${run[@]}" >"$work_dir/app.log" 2>&1 &
 app=$!
-trap 'kill "$app" 2>/dev/null || true' EXIT
+cleanup() {
+  if [ "${RUNNER_OS:-}" = "Windows" ]; then
+    MSYS_NO_PATHCONV=1 taskkill /F /T /IM cloudstream-desktop.exe >/dev/null 2>&1 || true
+  else
+    kill "$app" 2>/dev/null || true
+  fi
+  wait "$app" 2>/dev/null || true
+}
+trap cleanup EXIT
 
 for _ in $(seq 1 90); do
   grep -qs ENGINE_READY "$log" && break
