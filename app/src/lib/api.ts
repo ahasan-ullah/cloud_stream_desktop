@@ -81,7 +81,20 @@ export interface Details {
   comingSoon: boolean;
   actors: { name: string; image?: string; role?: string }[];
   trailers: string[];
+  imdbId?: string;
+  tmdbId?: number;
+  malId?: number;
 }
+
+export interface SkipStamp {
+  type: "Opening" | "Ending" | "Recap" | "MixedOpening" | "MixedEnding" | "Credits" | "Intro" | "Preview" | string;
+  startMs: number;
+  endMs: number;
+  label?: string;
+  source: string;
+}
+
+export type ExternalPlayer = "mpv" | "vlc" | "kodi";
 
 export type DownloadState = "queued" | "downloading" | "paused" | "done" | "failed";
 
@@ -206,6 +219,25 @@ export const engine = {
     call<SearchGroup[]>("GET", "/api/search", provider ? { query, provider } : { query }),
   load: (provider: string, url: string) => call<Details>("GET", "/api/load", { provider, url }),
   links: (provider: string, data: string) => call<Links>("GET", "/api/links", { provider, data }),
+  skip: (params: {
+    type?: string;
+    tmdbId?: number;
+    imdbId?: string;
+    malId?: number;
+    season?: number;
+    episode?: number;
+    durationMs?: number;
+  }) => {
+    const query: Record<string, string> = {};
+    if (params.type) query.type = params.type;
+    if (params.tmdbId) query.tmdbId = String(params.tmdbId);
+    if (params.imdbId) query.imdbId = params.imdbId;
+    if (params.malId) query.malId = String(params.malId);
+    if (params.season != null) query.season = String(params.season);
+    if (params.episode != null) query.episode = String(params.episode);
+    if (params.durationMs != null) query.durationMs = String(Math.round(params.durationMs));
+    return call<SkipStamp[]>("GET", "/api/skip", query);
+  },
 
   plugins: () => call<InstalledPlugin[]>("GET", "/api/plugins"),
   installPlugin: (url: string, id?: string) => call<InstalledPlugin>("POST", "/api/plugins/install", undefined, { url, id }),
@@ -219,12 +251,24 @@ export const engine = {
 };
 
 /** Returns a local URL that replays `url` with the given headers (see src-tauri/src/proxy.rs). */
-export function proxyUrl(url: string, headers: Headers, kind?: "m3u8" | "sub") {
+export function proxyUrl(url: string, headers: Headers, kind?: "m3u8" | "sub" | "subraw") {
   return invoke<string>("proxy_url", { url, headers, kind: kind ?? null });
 }
 
 export function openInMpv(args: { mpvPath?: string; url: string; title: string; headers: Headers; subtitles: string[] }) {
   return invoke<void>("open_in_mpv", args);
+}
+
+export function openInExternalPlayer(args: {
+  player: ExternalPlayer;
+  customPath?: string;
+  url: string;
+  title: string;
+  headers: Headers;
+  subtitles: string[];
+  hls?: boolean;
+}) {
+  return invoke<void>("open_in_external_player", args);
 }
 
 export function openUrl(url: string) {

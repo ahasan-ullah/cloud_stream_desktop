@@ -212,6 +212,10 @@ export const playback = $state<{
   queue: QueueEntry[];
   index: number;
   poster?: string;
+  /** External IDs from Details (for SkipAPI: TheIntroDB v4 / AniSkip). */
+  imdbId?: string;
+  tmdbId?: number;
+  malId?: number;
   /** Set when playing a finished download instead of streaming. */
   local?: LocalPlayback | null;
 }>({

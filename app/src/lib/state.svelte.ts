@@ -1,8 +1,12 @@
 import { listen } from "@tauri-apps/api/event";
-import { engine, type EngineStatus, type Provider } from "./api";
+import { engine, type EngineStatus, type ExternalPlayer, type Provider } from "./api";
+import { DEFAULT_COMPRESSOR, type CompressorConfig } from "./compressor";
 
 export interface Settings {
   homeProvider: string;
+  /** Preferred external desktop player (Windows, macOS, Linux). */
+  externalPlayer: ExternalPlayer;
+  /** Custom path to mpv/VLC/Kodi executable (empty = auto-detect). */
   mpvPath: string;
   preferMpv: boolean;
   /** Providers unticked in the search filter dialog. */
@@ -10,6 +14,22 @@ export interface Settings {
   /** Seconds skipped by the rewind / fast-forward buttons. */
   seekSeconds: number;
   autoNextEpisode: boolean;
+  /** Automatically skip intros/openings/recaps using SkipAPI (TheIntroDB v4 / AniSkip). */
+  autoSkipIntro: boolean;
+  /** Automatically skip outros/endings/credits using SkipAPI. */
+  autoSkipOutro: boolean;
+  /** Render ASS/SSA subtitles with styling and positioning (disabled by default like upstream). */
+  styledAssSubtitles: boolean;
+  /** Show local clock in the player overlay. */
+  showPlayerClock: boolean;
+  /** Preferred audio language code or name (e.g. "en", "ja", "" = default). */
+  preferredAudioLang: string;
+  /** Preferred subtitle language code or name (e.g. "en", "none" = off). */
+  preferredSubtitleLang: string;
+  /** Dynamic range compressor (dialogue boost / action limiting). */
+  compressor: CompressorConfig;
+  /** Show 18+ / NSFW providers, extensions, and results (#3359). */
+  showNsfw: boolean;
   /** Install newer plugin versions from repositories at startup. */
   autoUpdatePlugins: boolean;
   /** Remembered player volume (0-1) and speed. */
@@ -26,11 +46,20 @@ export interface Settings {
 const SETTINGS_KEY = "cs-settings";
 const DEFAULT_SETTINGS: Settings = {
   homeProvider: "",
+  externalPlayer: "mpv",
   mpvPath: "",
   preferMpv: false,
   searchExcluded: [],
   seekSeconds: 10,
   autoNextEpisode: true,
+  autoSkipIntro: false,
+  autoSkipOutro: false,
+  styledAssSubtitles: false,
+  showPlayerClock: false,
+  preferredAudioLang: "",
+  preferredSubtitleLang: "en",
+  compressor: { ...DEFAULT_COMPRESSOR },
+  showNsfw: false,
   autoUpdatePlugins: true,
   volume: 1,
   speed: 1,
@@ -58,10 +87,25 @@ export const ACCENTS: { name: string; color: string }[] = [
 
 function loadSettings(): Settings {
   try {
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") };
+    const parsed = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as Partial<Settings>;
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      compressor: { ...DEFAULT_COMPRESSOR, ...(parsed.compressor ?? {}) },
+    };
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return { ...DEFAULT_SETTINGS, compressor: { ...DEFAULT_COMPRESSOR } };
   }
+}
+
+/** True when a provider only serves NSFW content. */
+export function isNsfwOnlyProvider(p: Provider): boolean {
+  return p.supportedTypes.length > 0 && p.supportedTypes.every((t) => t === "NSFW");
+}
+
+/** Installed providers filtered by the NSFW setting. */
+export function visibleProviders(): Provider[] {
+  return settings.showNsfw ? engineState.providers : engineState.providers.filter((p) => !isNsfwOnlyProvider(p));
 }
 
 export const settings = $state<Settings>(loadSettings());
