@@ -2,7 +2,7 @@
   // Preference screens in Android PreferenceFragment style.
   import Dialog from "../components/Dialog.svelte";
   import Icon from "../components/Icon.svelte";
-  import { backupApi, downloadsApi, engine, errorMessage } from "../lib/api";
+  import { backupApi, downloadsApi, engine, errorMessage, type ExternalPlayer } from "../lib/api";
   import { createBackup, restoreBackup } from "../lib/backup.svelte";
   import { chooseFolder, downloads } from "../lib/downloads.svelte";
   import { ext, outdated, refreshRepos, updatePlugins } from "../lib/extensions.svelte";
@@ -21,11 +21,50 @@
     "settings-backup": "Updates and Backup",
   };
   const SEEK_OPTIONS = [5, 10, 15, 20, 25, 30];
+  const AUDIO_LANGS: { code: string; label: string }[] = [
+    { code: "", label: "Default (stream order)" },
+    { code: "en", label: "English" },
+    { code: "ja", label: "Japanese" },
+    { code: "es", label: "Spanish" },
+    { code: "fr", label: "French" },
+    { code: "de", label: "German" },
+    { code: "ko", label: "Korean" },
+    { code: "pt", label: "Portuguese" },
+    { code: "zh", label: "Chinese" },
+    { code: "hi", label: "Hindi" },
+    { code: "ar", label: "Arabic" },
+    { code: "ru", label: "Russian" },
+  ];
+  const SUB_LANGS: { code: string; label: string }[] = [
+    { code: "none", label: "Off (no subtitles)" },
+    { code: "en", label: "English" },
+    { code: "es", label: "Spanish" },
+    { code: "fr", label: "French" },
+    { code: "de", label: "German" },
+    { code: "ja", label: "Japanese" },
+    { code: "pt", label: "Portuguese" },
+    { code: "ar", label: "Arabic" },
+    { code: "hi", label: "Hindi" },
+    { code: "id", label: "Indonesian" },
+    { code: "vi", label: "Vietnamese" },
+    { code: "tr", label: "Turkish" },
+  ];
+  const EXTERNAL_PLAYERS: { id: ExternalPlayer; label: string; placeholder: string }[] = [
+    { id: "mpv", label: "mpv", placeholder: "Leave empty to auto-detect mpv (Windows / macOS / Linux)" },
+    { id: "vlc", label: "VLC", placeholder: "Leave empty to auto-detect VLC (Windows / macOS / Linux)" },
+    { id: "kodi", label: "Kodi", placeholder: "Leave empty to auto-detect Kodi (Windows / macOS / Linux)" },
+  ];
 
   let seekDialog = $state(false);
+  let audioLangDialog = $state(false);
+  let subLangDialog = $state(false);
   let restarting = $state(false);
   let busy = $state("");
   let fileInput = $state<HTMLInputElement>();
+
+  const audioLangLabel = $derived(AUDIO_LANGS.find((l) => l.code === settings.preferredAudioLang)?.label ?? (settings.preferredAudioLang || "Default"));
+  const subLangLabel = $derived(SUB_LANGS.find((l) => l.code === settings.preferredSubtitleLang)?.label ?? (settings.preferredSubtitleLang || "Off"));
+  const activeExt = $derived(EXTERNAL_PLAYERS.find((p) => p.id === settings.externalPlayer) ?? EXTERNAL_PLAYERS[0]);
 
   async function backup() {
     busy = "backup";
@@ -134,6 +173,14 @@
         <button class="btn btn-black" onclick={chooseFolder}>Change</button>
         <button class="btn btn-black" onclick={() => downloadsApi.reveal()}>Open</button>
       </div>
+      <h3 class="category">Content</h3>
+      <label class="pref">
+        <span class="pref-text">
+          <span>Show 18+ / NSFW content</span>
+          <span class="summary">Include NSFW extensions, providers, and search filters</span>
+        </span>
+        <input type="checkbox" class="switch" bind:checked={settings.showNsfw} />
+      </label>
     {:else if page === "settings-layout"}
       <h3 class="category">Accent color</h3>
       <div class="swatches">
@@ -202,19 +249,75 @@
         </span>
         <input type="checkbox" class="switch" bind:checked={settings.autoNextEpisode} />
       </label>
+      <label class="pref">
+        <span class="pref-text">
+          <span>Auto-skip intro</span>
+          <span class="summary">Automatically skip intros, openings, and recaps via TheIntroDB / AniSkip</span>
+        </span>
+        <input type="checkbox" class="switch" bind:checked={settings.autoSkipIntro} />
+      </label>
+      <label class="pref">
+        <span class="pref-text">
+          <span>Auto-skip outro</span>
+          <span class="summary">Automatically skip endings and credits when timestamps are available</span>
+        </span>
+        <input type="checkbox" class="switch" bind:checked={settings.autoSkipOutro} />
+      </label>
       <button class="pref" onclick={() => (seekDialog = true)}>
         <span class="pref-text"><span>Fast forward / rewind amount</span><span class="summary">{settings.seekSeconds} seconds</span></span>
       </button>
+
+      <h3 class="category">Audio & Subtitles</h3>
       <label class="pref">
         <span class="pref-text">
-          <span>Always play in mpv</span>
-          <span class="summary">The built-in player handles MP4 and HLS; mpv also plays MKV, HEVC and DASH</span>
+          <span>Audio compressor (Dialogue Boost)</span>
+          <span class="summary">Lowers loud action scenes and boosts quiet dialogue in the built-in player</span>
+        </span>
+        <input type="checkbox" class="switch" bind:checked={settings.compressor.enabled} />
+      </label>
+      <button class="pref" onclick={() => (audioLangDialog = true)}>
+        <span class="pref-text"><span>Preferred audio language</span><span class="summary">{audioLangLabel}</span></span>
+      </button>
+      <button class="pref" onclick={() => (subLangDialog = true)}>
+        <span class="pref-text"><span>Preferred subtitle language</span><span class="summary">{subLangLabel}</span></span>
+      </button>
+      <label class="pref">
+        <span class="pref-text">
+          <span>Styled ASS/SSA subtitles</span>
+          <span class="summary">Render fonts, colors, and positioning for .ass/.ssa tracks (experimental)</span>
+        </span>
+        <input type="checkbox" class="switch" bind:checked={settings.styledAssSubtitles} />
+      </label>
+      <label class="pref">
+        <span class="pref-text">
+          <span>Show clock in player</span>
+          <span class="summary">Display current local time in the player overlay</span>
+        </span>
+        <input type="checkbox" class="switch" bind:checked={settings.showPlayerClock} />
+      </label>
+
+      <h3 class="category">External player</h3>
+      <div class="segmented">
+        {#each EXTERNAL_PLAYERS as p (p.id)}
+          <button
+            class:on={settings.externalPlayer === p.id}
+            onclick={() => (settings.externalPlayer = p.id)}>{p.label}</button
+          >
+        {/each}
+      </div>
+      <label class="pref">
+        <span class="pref-text">
+          <span>Always play in {activeExt.label}</span>
+          <span class="summary">Built-in player handles MP4 and HLS; external players also handle MKV, HEVC, and DASH</span>
         </span>
         <input type="checkbox" class="switch" bind:checked={settings.preferMpv} />
       </label>
       <div class="pref column">
-        <span class="pref-text"><span>mpv executable</span><span class="summary">Leave empty to find mpv on PATH</span></span>
-        <input type="text" class="text" placeholder="C:\Program Files\mpv\mpv.exe" bind:value={settings.mpvPath} />
+        <span class="pref-text">
+          <span>{activeExt.label} executable</span>
+          <span class="summary">Leave empty to auto-detect on Windows, macOS, or Linux</span>
+        </span>
+        <input type="text" class="text" placeholder={activeExt.placeholder} bind:value={settings.mpvPath} />
       </div>
     {:else}
       <div class="pref">
@@ -248,6 +351,22 @@
     {#each SEEK_OPTIONS as s}
       <button class="list-item" onclick={() => ((settings.seekSeconds = s), (seekDialog = false))}>
         <span class="radio" class:on={settings.seekSeconds === s}></span>{s} seconds
+      </button>
+    {/each}
+  </Dialog>
+{:else if audioLangDialog}
+  <Dialog title="Preferred audio language" onclose={() => (audioLangDialog = false)} width={340}>
+    {#each AUDIO_LANGS as lang (lang.code)}
+      <button class="list-item" onclick={() => ((settings.preferredAudioLang = lang.code), (audioLangDialog = false))}>
+        <span class="radio" class:on={settings.preferredAudioLang === lang.code}></span>{lang.label}
+      </button>
+    {/each}
+  </Dialog>
+{:else if subLangDialog}
+  <Dialog title="Preferred subtitle language" onclose={() => (subLangDialog = false)} width={340}>
+    {#each SUB_LANGS as lang (lang.code)}
+      <button class="list-item" onclick={() => ((settings.preferredSubtitleLang = lang.code), (subLangDialog = false))}>
+        <span class="radio" class:on={settings.preferredSubtitleLang === lang.code}></span>{lang.label}
       </button>
     {/each}
   </Dialog>

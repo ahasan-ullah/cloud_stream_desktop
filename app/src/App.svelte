@@ -5,12 +5,13 @@
   import Logo from "./components/Logo.svelte";
   import { engine, errorMessage } from "./lib/api";
   import { initDownloads } from "./lib/downloads.svelte";
-  import { refreshRepos, updatePlugins } from "./lib/extensions.svelte";
+  import { refreshInstalled, refreshRepos, updatePlugins } from "./lib/extensions.svelte";
   import { router, type RootName, type SettingsPageName } from "./lib/router.svelte";
   import {
     engineState,
     initEngine,
     persistSettings,
+    refreshProviders,
     settings,
     showToast,
     toast,
@@ -52,15 +53,21 @@
     document.documentElement.style.setProperty("--primary", settings.accent);
   });
 
-  // Like Android: update plugins from their repositories once per launch.
+  // Sync installed plugins/providers on startup even when auto-update is off (#3386),
+  // and update outdated plugins from their repositories when auto-update is enabled.
   $effect(() => {
-    if (engineState.status.state !== "ready" || pluginsChecked || !settings.autoUpdatePlugins) return;
+    if (engineState.status.state !== "ready" || pluginsChecked) return;
     pluginsChecked = true;
+    const autoUpdate = settings.autoUpdatePlugins;
     untrack(async () => {
       try {
-        await refreshRepos();
-        const updated = await updatePlugins();
-        if (updated) showToast(`Updated ${updated} plugin${updated === 1 ? "" : "s"}`);
+        if (autoUpdate) {
+          await refreshRepos();
+          const updated = await updatePlugins();
+          if (updated) showToast(`Updated ${updated} plugin${updated === 1 ? "" : "s"}`);
+        } else {
+          await Promise.all([refreshInstalled(), refreshProviders()]);
+        }
       } catch {
         // Offline or a repository is down: try again next launch.
       }
@@ -186,8 +193,10 @@
       <dt>↑ / ↓  ·  wheel</dt><dd>Volume</dd>
       <dt>M</dt><dd>Mute</dd>
       <dt>F · double-click</dt><dd>Fullscreen</dd>
-      <dt>S</dt><dd>Skip intro</dd>
-      <dt>N</dt><dd>Next episode</dd>
+      <dt>S</dt><dd>Skip intro / outro</dd>
+      <dt>N / B</dt><dd>Next / previous episode</dd>
+      <dt>E</dt><dd>Episode list</dd>
+      <dt>C</dt><dd>Audio compressor</dd>
       <dt>P</dt><dd>Picture-in-picture</dd>
       <dt>[ / ]</dt><dd>Subtitle delay −/+ 0.5 s</dd>
     </dl>

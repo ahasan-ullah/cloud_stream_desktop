@@ -7,7 +7,7 @@
 <p align="center">CloudStream Desktop for Windows, macOS and Linux.<br>Java is built in, so you don't need to install it.</p>
 
 > [!IMPORTANT]
-> **Version {{version}} fixes plugin loading failures (`$stable`, `DialogFragment`, `DataStore`, `parseJson`) and macOS startup and permission issues.** If you have older versions installed, simply install this update over them. All your repositories, extensions, and settings are preserved.
+> **Version {{version}} brings upstream CloudStream updates to Windows, macOS, and Linux:** auto-skip intro/outro (TheIntroDB v4 & AniSkip), automatic link fallback and host timeout protection, Audio Compressor (Dialogue Boost), styled ASS/SSA subtitle rendering, in-player episode list (`E`), player clock overlay, preferred audio & subtitle languages, VLC & Kodi external player support, NSFW filter toggle, completed episode download badges with offline playback, and refreshed upstream extractors. All your repositories, extensions, and settings are preserved.
 
 ## Download
 

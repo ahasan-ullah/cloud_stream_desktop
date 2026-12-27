@@ -14,7 +14,7 @@
   import { engine, errorMessage, type SearchItem } from "../lib/api";
   import { addHistory, clearHistory, library, removeHistory } from "../lib/library.svelte";
   import { router } from "../lib/router.svelte";
-  import { cardWidth, engineState, settings } from "../lib/state.svelte";
+  import { cardWidth, engineState, settings, visibleProviders } from "../lib/state.svelte";
   import { TV_TYPE_CHIPS, flagFor, typesFor } from "../lib/tvtypes";
   import { uniqueBy } from "../lib/unique";
 
@@ -36,9 +36,11 @@
     input.focus();
   });
 
+  const chipsList = $derived(settings.showNsfw ? TV_TYPE_CHIPS : TV_TYPE_CHIPS.filter((c) => c.label !== "NSFW"));
   const types = $derived(typesFor(search.chips));
+  const providersList = $derived(visibleProviders());
   const searchable = $derived(
-    engineState.providers.filter(
+    providersList.filter(
       (p) => !settings.searchExcluded.includes(p.name) && (!types.size || p.supportedTypes.some((t) => types.has(t))),
     ),
   );
@@ -95,7 +97,12 @@
     uniqueBy(search.groups, (g) => g.provider)
       .map((g) => ({
         ...g,
-        items: uniqueBy(types.size ? g.items.filter((i) => !i.type || types.has(i.type)) : g.items, (i) => i.url),
+        items: uniqueBy(
+          g.items.filter(
+            (i) => (settings.showNsfw || i.type !== "NSFW") && (!types.size || !i.type || types.has(i.type)),
+          ),
+          (i) => i.url,
+        ),
       }))
       .filter((g) => g.items.length)
       .sort((a, b) => a.provider.localeCompare(b.provider)),
@@ -132,7 +139,7 @@
       </button>
     </div>
     <div class="row-scroll chips">
-      {#each TV_TYPE_CHIPS as chip (chip.label)}
+      {#each chipsList as chip (chip.label)}
         <button class="chip" class:checked={search.chips.includes(chip.label)} onclick={() => toggleChip(chip.label)}>
           {chip.label}
         </button>
@@ -204,7 +211,7 @@
 
 {#if filterDialog}
   <Dialog title="Search using providers" onclose={() => (filterDialog = false)} width={380}>
-    {#each engineState.providers as p (p.name)}
+    {#each providersList as p (p.name)}
       <label class="check-row">
         <input type="checkbox" checked={!settings.searchExcluded.includes(p.name)} onchange={() => toggleProvider(p.name)} />
         <span class="grow">{p.name}</span>

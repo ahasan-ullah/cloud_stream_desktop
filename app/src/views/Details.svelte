@@ -5,7 +5,7 @@
   import Icon from "../components/Icon.svelte";
   import PosterCard from "../components/PosterCard.svelte";
   import ScrollRow from "../components/ScrollRow.svelte";
-  import { errorMessage, openUrl, type Details, type DownloadItem, type Episode, type SearchItem } from "../lib/api";
+  import { downloadsApi, errorMessage, openUrl, type Details, type DownloadItem, type Episode, type SearchItem } from "../lib/api";
   import { loadDetails } from "../lib/cache";
   import { downloadFor, progressOf } from "../lib/downloads.svelte";
   import { lazySrc, thumb } from "../lib/images";
@@ -106,8 +106,28 @@
     playback.queue = queue;
     playback.index = index;
     playback.poster = details?.backgroundPosterUrl ?? details?.posterUrl;
+    playback.imdbId = details?.imdbId;
+    playback.tmdbId = details?.tmdbId;
+    playback.malId = details?.malId;
     playback.local = null;
     router.push({ name: "player", key: Date.now() });
+  }
+
+  async function playOffline(dl: DownloadItem) {
+    try {
+      const local = await downloadsApi.playback(dl.id);
+      playback.item = $state.snapshot(item);
+      playback.queue = [{ data: dl.data, label: dl.episode ?? dl.title }];
+      playback.index = 0;
+      playback.poster = details?.backgroundPosterUrl ?? details?.posterUrl;
+      playback.imdbId = details?.imdbId;
+      playback.tmdbId = details?.tmdbId;
+      playback.malId = details?.malId;
+      playback.local = local;
+      router.push({ name: "player", key: Date.now() });
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
   }
 
   // ---- downloads & watched state
@@ -309,9 +329,11 @@
           {#if details.type !== "Live"}
             <button
               class="btn btn-black download"
-              onclick={() => (dl?.state === "done" ? router.root("downloads") : askDownload(details!.playData!))}
+              class:downloaded={dl?.state === "done"}
+              onclick={() => (dl?.state === "done" ? playOffline(dl) : askDownload(details!.playData!))}
+              title={dl?.state === "done" ? "Play downloaded file offline" : "Download"}
             >
-              <Icon name={dl?.state === "done" ? "check" : "download"} size={20} />
+              <Icon name={dl?.state === "done" ? "downloaded" : "download"} size={20} />
               {downloadLabel(dl)}
             </button>
           {/if}
@@ -367,14 +389,14 @@
                 </button>
                 <button
                   class="ep-action"
-                  class:on={dl?.state === "done"}
-                  title={dl ? downloadLabel(dl) : "Download"}
-                  onclick={() => (dl?.state === "done" ? router.root("downloads") : askDownload(e.data, episodeLabel(e, i)))}
+                  class:downloaded={dl?.state === "done"}
+                  title={dl?.state === "done" ? "Downloaded — click to play offline" : dl ? downloadLabel(dl) : "Download"}
+                  onclick={() => (dl?.state === "done" ? playOffline(dl) : askDownload(e.data, episodeLabel(e, i)))}
                 >
                   {#if dl && dl.state !== "done"}
                     <span class="ep-pct">{dl.state === "failed" ? "!" : `${Math.round(progressOf(dl) * 100)}`}</span>
                   {:else}
-                    <Icon name={dl ? "check" : "download"} size={18} />
+                    <Icon name={dl?.state === "done" ? "downloaded" : "download"} size={18} />
                   {/if}
                 </button>
               </div>
@@ -847,6 +869,12 @@
 
   .ep-action.on {
     color: var(--primary);
+  }
+
+  .ep-action.downloaded,
+  .download.downloaded {
+    color: var(--ok);
+    border-color: var(--ok);
   }
 
   .ep-pct {

@@ -13,7 +13,7 @@
     uninstallPlugin,
   } from "../lib/extensions.svelte";
   import { router } from "../lib/router.svelte";
-  import { showToast } from "../lib/state.svelte";
+  import { settings, showToast } from "../lib/state.svelte";
   import { TV_TYPE_CHIPS, flagFor, typesFor } from "../lib/tvtypes";
 
   let { repo }: { repo: Repo | null } = $props();
@@ -30,9 +30,11 @@
   });
 
   const installed = $derived(new Map(ext.installed.map((p) => [p.id, p])));
+  const chipsList = $derived(settings.showNsfw ? TV_TYPE_CHIPS : TV_TYPE_CHIPS.filter((c) => c.label !== "NSFW"));
   const types = $derived(typesFor(chips));
   const plugins = $derived(
     (repo ? (ext.available[repo.url] ?? []) : []).filter((p) => {
+      if (!settings.showNsfw && p.tvTypes?.includes("NSFW")) return false;
       const q = query.trim().toLowerCase();
       const matchesQuery = !q || p.name.toLowerCase().includes(q) || p.description?.toLowerCase().includes(q);
       const matchesType = !types.size || p.tvTypes?.some((t) => types.has(t));
@@ -98,7 +100,7 @@
 
   {#if repo}
     <div class="row-scroll chips">
-      {#each TV_TYPE_CHIPS as chip (chip.label)}
+      {#each chipsList as chip (chip.label)}
         <button class="chip" class:checked={chips.includes(chip.label)} onclick={() => toggleChip(chip.label)}>{chip.label}</button>
       {/each}
     </div>

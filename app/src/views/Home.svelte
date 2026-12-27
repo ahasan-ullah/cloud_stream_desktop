@@ -28,7 +28,7 @@
     type WatchStatus,
   } from "../lib/library.svelte";
   import { router } from "../lib/router.svelte";
-  import { cardWidth, engineState, refreshProviders, settings } from "../lib/state.svelte";
+  import { cardWidth, engineState, refreshProviders, settings, visibleProviders } from "../lib/state.svelte";
   import { uniqueBy } from "../lib/unique";
   import { flagFor, qualityLabel, typeLabel } from "../lib/tvtypes";
 
@@ -52,7 +52,7 @@
   const ROW_LIMIT = 12;
   const HERO_LIMIT = 8;
 
-  const homeProviders = $derived(engineState.providers.filter((p) => p.hasMainPage));
+  const homeProviders = $derived(visibleProviders().filter((p) => p.hasMainPage));
   const provider = $derived(
     homeProviders.some((p) => p.name === settings.homeProvider) ? settings.homeProvider : (homeProviders[0]?.name ?? ""),
   );

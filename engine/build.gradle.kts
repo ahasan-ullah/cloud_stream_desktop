@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.cloudstream.engine"
-version = "0.1.8"
+version = "0.1.9"
 
 val cloudstreamVersion: String by project
 val ktorVersion = "3.5.0"
